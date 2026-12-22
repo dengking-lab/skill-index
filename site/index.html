@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>skill-index — Local Agent Skill Catalog Explorer</title>
+  <style>
+    :root { --bg:#f8fafc; --card:#fff; --border:#e2e8f0; --fg:#0f172a; --muted:#64748b; --subtle:#f1f5f9; --primary:#2563eb; --pfg:#fff; --link:#1d4ed8; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0b1120; --card:#111827; --border:#1f2937; --fg:#f1f5f9; --muted:#94a3b8; --subtle:#1e293b; --primary:#3b82f6; --pfg:#0b1120; --link:#60a5fa; } }
+    *{box-sizing:border-box} body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC",sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5}
+    a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
+    .wrap{max-width:1040px;margin:0 auto;padding:24px 16px 48px}
+    header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border)}
+    h1{margin:0;font-size:24px} .sub{margin:4px 0 0;color:var(--muted)}
+    .seg{display:inline-flex;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--subtle)}
+    .seg button{border:0;background:transparent;color:var(--muted);padding:6px 11px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px}
+    .seg button.active{background:var(--primary);color:var(--pfg)}
+    .controls{display:flex;gap:8px;align-items:center}
+    .btn-link,.btn{padding:7px 12px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--fg);font-size:13px;cursor:pointer}
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 12px}
+    input[type=search]{flex:1;min-width:220px;padding:8px 11px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--fg);font-size:13px}
+    .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+    .chip{padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--subtle);color:var(--fg);font-size:12px;cursor:pointer}
+    .chip.active{background:var(--primary);color:var(--pfg);border-color:transparent}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
+    .tag{display:inline-block;padding:2px 7px;border-radius:999px;background:var(--subtle);font-size:11px;margin-right:4px;font-family:ui-monospace,monospace}
+    footer{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div><h1>skill-index</h1><p class="sub" id="sub"></p></div>
+      <div class="controls">
+        <div class="seg"><button id="lang-en" type="button">EN</button><button id="lang-zh" type="button">中文</button></div>
+        <a class="btn-link" href="https://github.com/dengking-lab/skill-index" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </header>
+    <div class="toolbar">
+      <input id="q" type="search" />
+      <input id="json-in" type="file" accept=".json" style="display:none" />
+      <button class="btn" id="load-btn" type="button"></button>
+    </div>
+    <div class="chips" id="tags"></div>
+    <div class="grid" id="grid"></div>
+    <footer id="footer"></footer>
+  </div>
+  <script>
+    const DEFAULT_CATALOG = [
+      { name:"oss-radar", kind:"skill", tags:["github","research","mcp"], est_tokens:562, description:"Scan GitHub weekly trends, filter star-farming spam, and mine open issues for MVP opportunities." },
+      { name:"skill-guard", kind:"skill", tags:["security","mcp","testing"], est_tokens:280, description:"Audit SKILL.md, AGENTS.md, and .mdc files for prompt injection, dangerous commands, Unicode spoofing, and token bloat." },
+      { name:"mcp-doctor", kind:"skill", tags:["mcp","testing","security"], est_tokens:189, description:"Probe stdio MCP servers, measure handshake latency, validate JSON Schemas, and flag tool poisoning." },
+      { name:"mcp-sandbox-policy", kind:"skill", tags:["security","mcp"], est_tokens:193, description:"Evaluate proposed AI agent actions against declarative least-privilege allow/ask/deny policies." },
+      { name:"glb-lint", kind:"skill", tags:["3d","testing"], est_tokens:151, description:"Inspect binary GLB 2.0 3D assets, detect extra draw calls, and deduplicate materials atomically." },
+      { name:"compose-sec-lint", kind:"skill", tags:["docker","security"], est_tokens:180, description:"Audit Dockerfile and docker-compose.yml configs for root execution, 0.0.0.0 exposure, and docker.sock mounts." }
+    ];
+    const UI = {
+      en: { sub:"Explore, filter, and search any skills-index.json catalog 100% locally (zero uploads).", ph:"Search skills by name, tag, or description...", load:"Load skills-index.json", all:"All", empty:"No matching skills found.", tok:"est. tokens", footer:'Zero-dependency · MIT License · <a href="https://github.com/dengking-lab/skill-index">skill-index</a>' },
+      zh: { sub:"在本地浏览器检索任意 skills-index.json 技能目录（零上传、无后端）。", ph:"搜索技能名称、标签或简介...", load:"加载 skills-index.json", all:"全部", empty:"未找到匹配技能。", tok:"估算 Token", footer:'零依赖 · MIT 协议 · <a href="https://github.com/dengking-lab/skill-index">skill-index</a>' }
+    };
+    const params = new URLSearchParams(location.search);
+    let lang = (params.get("lang") || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+    let entries = DEFAULT_CATALOG.slice(), activeTag = "ALL", query = "";
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, (m) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    function render() {
+      const t = UI[lang];
+      document.documentElement.lang = lang;
+      document.getElementById("lang-en").classList.toggle("active", lang === "en");
+      document.getElementById("lang-zh").classList.toggle("active", lang === "zh");
+      document.getElementById("sub").textContent = t.sub;
+      document.getElementById("q").placeholder = t.ph;
+      document.getElementById("load-btn").textContent = t.load;
+      document.getElementById("footer").innerHTML = t.footer;
+      const tagSet = new Set();
+      entries.forEach((e) => (e.tags || []).forEach((tg) => tagSet.add(tg)));
+      const tags = ["ALL", ...Array.from(tagSet).sort()];
+      document.getElementById("tags").innerHTML = tags.map((tg) => `<button class="chip ${activeTag===tg?'active':''}" data-tag="${esc(tg)}">${esc(tg==='ALL'?t.all:tg)}</button>`).join("");
+      document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { activeTag=c.dataset.tag; render(); }));
+      const q = query.trim().toLowerCase();
+      const filtered = entries.filter((e) => {
+        if (activeTag !== "ALL" && !(e.tags || []).includes(activeTag)) return false;
+        if (!q) return true;
+        return `${e.name} ${e.description} ${(e.tags || []).join(" ")}`.toLowerCase().includes(q);
+      });
+      document.getElementById("grid").innerHTML = filtered.length ? filtered.map((e) => `
+        <article class="card">
+          <div style="display:flex;justify-content:space-between;gap:8px;">
+            <strong>${esc(e.name)}</strong>
+            <span style="font-size:12px;color:var(--muted);font-family:monospace;">~${esc(e.est_tokens || 0)} ${esc(t.tok)}</span>
+          </div>
+          <div style="font-size:13px;">${esc(e.description || "")}</div>
+          <div>${(e.tags || []).map((tg) => `<span class="tag">${esc(tg)}</span>`).join("")}</div>
+        </article>
+      `).join("") : `<p style="color:var(--muted);">${esc(t.empty)}</p>`;
+    }
+    document.getElementById("lang-en").addEventListener("click", () => { lang="en"; render(); });
+    document.getElementById("lang-zh").addEventListener("click", () => { lang="zh"; render(); });
+    document.getElementById("q").addEventListener("input", (e) => { query = e.target.value; render(); });
+    document.getElementById("load-btn").addEventListener("click", () => document.getElementById("json-in").click());
+    document.getElementById("json-in").addEventListener("change", async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const data = JSON.parse(await f.text()); if (Array.isArray(data)) { entries = data; activeTag = "ALL"; render(); } } catch {}
+    });
+    render();
+  </script>
+</body>
+</html>

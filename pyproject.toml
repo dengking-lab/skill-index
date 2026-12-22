@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skill-index"
+version = "0.1.0"
+description = "Zero-dependency local catalog indexer, search engine, duplicate detector, and stack-aware recommender for AI Agent Skills."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "dengking-lab" }]
+keywords = ["agent-skills", "claude-code", "codex", "cursor", "catalog", "search", "mcp", "developer-tools"]
+
+[project.scripts]
+skill-index = "skill_index.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["skill_index*"]
